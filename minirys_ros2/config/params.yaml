@@ -19,10 +19,12 @@
     ros__parameters:
       updateFrequency: 100.0
       filterFactor: 0.05
-      angleCorrection: 0.03 #(Yellow 0.000346) #-0.189545 orange 0.042729
+      #angleCorrection: 0.03 #(Yellow 0.000346) #-0.189545 orange 0.042729
+      angleCorrection: 0.046
       angleHistorySize: 4
       gyroOffsetX: 3.850143 #(Yellow 3.850143) #in deg
-      gyroOffsetY: -5.236362 #(Yellow -5.236362) #in deg
+      #gyroOffsetY: -5.236362 #(Yellow -5.236362) #in deg
+      gyroOffsetY: -3.128163 # Black-Yellow robot
       gyroOffsetZ: -2.870283 #(Yellow -4.604892) #in deg
 
   distance_vr:
@@ -58,6 +60,7 @@
       stepsPerRevolution: 200.0
       maxSpeed: 48.8318530718 # 2*Pi = 1rps
       acceleration: 81.0 # 2*Pi = 1rps
+      #acceleration: 250.0
       wheelRadius: 0.055
 
   servo_ve:
@@ -82,7 +85,7 @@
       updateFrequency: 100.0
       invertLeftMotor: true
       invertRightMotor: false
-      enableSpeedRegulator: true
+      enableSpeedRegulator: false
       wheelRadius: 0.055
       wheelSeparation: 0.134
       maxLinearSpeed: 15.8495559215 # 2*Pi = 1rps
@@ -90,14 +93,20 @@
       maxWheelSpeed: 15.8495559215 # 2*Pi = 1rps
       maxStandUpSpeed: 8.0 # 2*Pi = 1rps
       maxBalancingAngle: 0.30
-      pidSpeedKp: 0.0013 #0.001 0.05 to za duzo 0.01 git
-      pidSpeedTi: 0.05 #0.00000005 0.0005 git 0.5 to zajebiscie duzy uchyb ustalony 5.5 ogromne oscylacje
-      pidSpeedTd: 0.0016 #0.01
-      pidAngleKp: 43.3   #100.0
-      pidAngleTi: 0.5 # 0.8   #1.61
-      pidAngleTd: 0.09 #0.00011     #0.00001
-      #pidAngleTi: 1000000000000.0
-      # pidAngleTd: 0.0
+      #pidSpeedKp: 0.0013 #0.001 0.05 to za duzo 0.01 git
+      #pidSpeedTi: 0.05 #0.00000005 0.0005 git 0.5 to zajebiscie duzy uchyb ustalony 5.5 ogromne oscylacje
+      #pidSpeedTd: 0.0016 #0.01
+      #pidAngleKp: 43.3   #100.0
+      #pidAngleTi: 0.5 # 0.8   #1.61
+      #pidAngleTd: 0.09 #0.00011     #0.00001
+
+      # Black-Yellow robot
+      pidAngleKp: 10.0
+      pidAngleTd: 0.0
+      pidAngleTi: 1000.0
+      pidSpeedKp: 0.0
+      pidSpeedTd: 0.0
+      pidSpeedTi: 1000.0
 
   odometry_cs:
     ros__parameters:

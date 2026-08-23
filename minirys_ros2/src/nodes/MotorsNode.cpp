@@ -41,14 +41,15 @@ MotorsNode::MotorsNode(rclcpp::NodeOptions options):
 	std::this_thread::sleep_for(10ms);
 
 	RCLCPP_INFO_STREAM(this->get_logger(), "L6470: configuring");
+	// Set OSCIN pin of right stepper motor driver to be driven by the OSCOUT of left motor driver, in order to synchronize clocks
+    this->motors->setOscillatorMode(L6470_CONFIG_OSC_EXT_16MHZ_XTAL_DRIVE, LEFT_MOTOR);
+    this->motors->setOscillatorMode(L6470_CONFIG_OSC_INT_16MHZ_OSCOUT_16MHZ, RIGHT_MOTOR);
 	// Set 62.5kHz PWM frequency
-    this->motors->setOscillatorMode(L6470_CONFIG_OSC_EXT_16MHZ_XTAL_DRIVE, LEFT_MOTOR); //OSCIN pin of right stepper motor driver is physically connected to OSCOUT of left motor driver
-    this->motors->setOscillatorMode(L6470_CONFIG_OSC_INT_16MHZ_OSCOUT_16MHZ, RIGHT_MOTOR); // in order to synchronize clocks
 	this->motors->setPWMFrequency(L6470_CONFIG_PWM_INT_DIV_1, L6470_CONFIG_PWM_DEC_MUL_2);
 	// Other CONFIG register values
 	this->motors->setPowSlewRate(L6470_CONFIG_POW_SR_260V_us);
-	this->motors->setOverCurrentShutdown(L6470_CONFIG_OC_SD_DISABLE);
-	this->motors->setVoltageCompensation(TL6470_CONFIG_VS_COMP_DISABLE);
+	//this->motors->setOverCurrentShutdown(L6470_CONFIG_OC_SD_DISABLE);
+	//this->motors->setVoltageCompensation(TL6470_CONFIG_VS_COMP_DISABLE);
 	this->motors->setSwitchModeConfig(TL6470_CONFIG_SW_MODE_USER);
 	// Setup stepping, speeds etc
 	this->motors->configStepSelMode(L6470_STEP_SEL_1_64);
@@ -63,14 +64,83 @@ MotorsNode::MotorsNode(rclcpp::NodeOptions options):
 	this->motors->setDeceleration(accelerationSPS);
     RCLCPP_INFO_STREAM(this->get_logger(), "Got param: Deceleration " << accelerationSPS);
 	// Current/voltage settings
-	this->motors->setOverCurrentThreshold(L6470_OCD_TH_3000mA);
-    //this->motors->setStallThreshold(0x40);
-	this->motors->setAccCurrentKVAL(0x70);  //80
-	this->motors->setDecCurrentKVAL(0x70);  //80
-	this->motors->setRunCurrentKVAL(0x70);  //B4 70
-	this->motors->setHoldCurrentKVAL(0x16);  //40
+	this->motors->setOverCurrentThreshold(L6470_OCD_TH_2250mA);
+
+	Motors::BEMFConfig bemfConfig;
+	// Arm B (default): derived from ST AN4144 for the 17HS4401 at 1.7A/phase on the 24V rail.
+	bemfConfig.kvalHold = 0x09;
+	bemfConfig.kvalRun  = 0x1B;
+	bemfConfig.kvalAcc  = 0x1B;
+	bemfConfig.kvalDec  = 0x1B;
+	bemfConfig.intSpd   = 0x165A;
+	bemfConfig.stSlp    = 0x14;
+	bemfConfig.fnSlpAcc = 0x66;
+	bemfConfig.fnSlpDec = 0x66;
+
+	// Arm A (legacy): the pre-AN4144 values, kept for the A/B torque comparison.
+	// They assumed 1.5A/phase, and divided the inductive term by 4 along with the BEMF term,
+	// which understates FN_SLP by ~2.7x. FN_SLP governs compensation above INT_SPEED, so arm A
+	// should droop in phase current (and lose steps earlier) at high speed, while matching arm B
+	// on static holding torque, which KVAL alone sets.
+	// Uncomment to override the values above and run arm A:
+	//bemfConfig.kvalHold = 0x08;
+	//bemfConfig.kvalRun  = 0x18;
+	//bemfConfig.kvalAcc  = 0x18;
+	//bemfConfig.kvalDec  = 0x18;
+	//bemfConfig.fnSlpAcc = 0x26;
+	//bemfConfig.fnSlpDec = 0x26;
+
+	this->motors->setBEMFConfig(bemfConfig);
+
+	// 0x28 = (40+1) * 31.25 = 1281mA, i.e. 75% of the 17HS4401's rated 1.7A/phase.
+	// (The old comment here claimed 85%, which was computed against a mistaken 1.5A rating.
+	// 85% of 1.7A would be ~1445mA = 0x2D. Left at 0x28 deliberately: the lower threshold trips
+	// earlier, which is the conservative choice while the torque bench is still unrun.)
+	this->motors->setStallCurrentThreshold(0x28);
+
+	// SUPERSEDED - do not uncomment. Predates the AN4144 derivation and would reinstate the
+	// wrong FN_SLP (0x26) and KVAL (0x18/0x08) by the back door. Use the arm A block above.
+	//this->motors->setParam(L6470_PARAM_STALL_TH, 0x40);
+	//this->motors->setAccCurrentKVAL(0x18);
+	//this->motors->setDecCurrentKVAL(0x18);
+	//this->motors->setRunCurrentKVAL(0x18);
+	//this->motors->setHoldCurrentKVAL(0x08);
 	// Disable BEMF compensation and the FLAG (alarm) pin
-	this->motors->setBackEMF();
+	//this->motors->setBackEMF();
+	
+	// Enable BEMF compensation with first dimensioning parameters
+	//this->motors->setParam(L6470_PARAM_INT_SPD, 0x165A);
+	//this->motors->setParam(L6470_PARAM_ST_SLP, 0x14);
+	//this->motors->setParam(L6470_PARAM_FN_SLP_ACC, 0x26);
+	//this->motors->setParam(L6470_PARAM_FN_SLP_DEC, 0x26);
+	//this->motors->setParam(L6470_PARAM_ALARM_EN, 0x00);
+
+	// Debug: read the parameters back to check they were set correctly
+	/*auto dbgAlarm = this->motors->getParam(L6470_PARAM_ALARM_EN);
+	auto dbgOcdTh = this->motors->getParam(L6470_PARAM_OCD_TH);
+	auto dbgStallTh = this->motors->getParam(L6470_PARAM_STALL_TH);
+	auto dbgIntSpd = this->motors->getParam(L6470_PARAM_INT_SPD);
+	auto dbgStSlp = this->motors->getParam(L6470_PARAM_ST_SLP);
+	auto dbgFnAcc = this->motors->getParam(L6470_PARAM_FN_SLP_ACC);
+	auto dbgFnDec = this->motors->getParam(L6470_PARAM_FN_SLP_DEC);
+	auto dbgKvalRun = this->motors->getParam(L6470_PARAM_KVAL_RUN);
+	auto dbgKvalHld = this->motors->getParam(L6470_PARAM_KVAL_HOLD);
+	auto dbgConfig = this->motors->getParam(L6470_PARAM_CONFIG);
+
+	RCLCPP_INFO_STREAM(this->get_logger(), "ALARM_EN:   0x" << std::hex << dbgAlarm);
+	RCLCPP_INFO_STREAM(this->get_logger(), "OCD_TH:     0x" << std::hex << dbgOcdTh);
+	RCLCPP_INFO_STREAM(this->get_logger(), "STALL_TH:   0x" << std::hex << dbgStallTh);
+	RCLCPP_INFO_STREAM(this->get_logger(), "INT_SPEED:  0x" << std::hex << dbgIntSpd);
+	RCLCPP_INFO_STREAM(this->get_logger(), "ST_SLP:     0x" << std::hex << dbgStSlp);
+	RCLCPP_INFO_STREAM(this->get_logger(), "FN_SLP_ACC: 0x" << std::hex << dbgFnAcc);
+	RCLCPP_INFO_STREAM(this->get_logger(), "FN_SLP_DEC: 0x" << std::hex << dbgFnDec);
+	RCLCPP_INFO_STREAM(this->get_logger(), "KVAL_RUN:   0x" << std::hex << dbgKvalRun);
+	RCLCPP_INFO_STREAM(this->get_logger(), "KVAL_HOLD:  0x" << std::hex << dbgKvalHld);
+	RCLCPP_INFO_STREAM(this->get_logger(), "CONFIG:     0x" << std::hex << dbgConfig);*/
+
+	auto stallThreshold = this->motors->getStallCurrentThreshold(0);
+	RCLCPP_INFO_STREAM(this->get_logger(), "STALL_TH: 0x" << std::hex << (int)stallThreshold[0]);
+
 	RCLCPP_INFO_STREAM(this->get_logger(), "L6470: setup done");
 
 	this->motorCommandSubscription = this->create_subscription<minirys_msgs::msg::MotorCommand>(

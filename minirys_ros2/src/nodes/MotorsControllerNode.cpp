@@ -257,13 +257,14 @@ void MotorsControllerNode::receiveMotorRStatus(const minirys_msgs::msg::MotorDri
 std::pair<double, double> MotorsControllerNode::calculateSpeedsFlat() const {
 	double outputL = this->targetForwardSpeed + this->targetRotationSpeed;
 	double outputR = this->targetForwardSpeed - this->targetRotationSpeed;
+
     //double currentSpeed = (this->motorSpeedL + this->motorSpeedR) / 2;
     //RCLCPP_INFO_STREAM(this->get_logger(), "CurrentSpeed: " << currentSpeed);
     //RCLCPP_INFO_STREAM(this->get_logger(), "l Speed: " << this->motorSpeedL);
-	return {
+	return std::make_pair(
 		std::min(std::max(outputL, -this->maxWheelSpeed), this->maxWheelSpeed),
 		std::min(std::max(outputR, -this->maxWheelSpeed), this->maxWheelSpeed)
-	};
+	);
 }
 
 std::pair<double, double> MotorsControllerNode::calculateSpeedsBalancing() {

@@ -59,7 +59,19 @@ public:
         bool stepLossB;
     };
 
-	Motors(uint8_t, uint8_t);
+    struct BEMFConfig
+    {
+        uint8_t kvalHold;
+        uint8_t kvalRun;
+        uint8_t kvalAcc;
+        uint8_t kvalDec;
+        uint8_t stSlp;
+        uint8_t fnSlpAcc;
+        uint8_t fnSlpDec;
+        uint32_t intSpd;
+    };
+
+    Motors(uint8_t, uint8_t);
 
 	~Motors(void);
 
@@ -87,6 +99,12 @@ public:
     void setVoltageCompensation(int, std::optional<u_int8_t> index = std::nullopt);
     void setSwitchModeConfig(int, std::optional<u_int8_t> index = std::nullopt);
     void setBackEMF(std::optional<u_int8_t> index = std::nullopt);
+    
+    void setStallCurrentThreshold(uint8_t, std::optional<u_int8_t> index = std::nullopt);
+    std::vector<uint8_t> getStallCurrentThreshold(std::optional<u_int8_t> index = std::nullopt);
+
+    void setBEMFConfig(const BEMFConfig& config, std::optional<u_int8_t> index = std::nullopt);
+    
     void setAccCurrentKVAL(uint8_t, std::optional<u_int8_t> index = std::nullopt);
     void setDecCurrentKVAL(uint8_t, std::optional<u_int8_t> index = std::nullopt);
     void setRunCurrentKVAL(uint8_t, std::optional<u_int8_t> index = std::nullopt);

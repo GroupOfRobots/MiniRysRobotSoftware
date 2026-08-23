@@ -8,7 +8,7 @@ def generate_launch_description():
 		launch_description_sources.PythonLaunchDescriptionSource(
 			os.path.join(
 				get_package_share_directory('minirys_ros2'),
-				'launch/minirys_cs_lidar.launch.py')
+				'launch/minirys_cs.launch.py')
 			)
 	)
 
