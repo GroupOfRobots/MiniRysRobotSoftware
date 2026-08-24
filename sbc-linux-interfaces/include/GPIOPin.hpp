@@ -3,6 +3,7 @@
 #include <memory>
 #include <mutex>
 #include <string>
+#include <cstdint>
 
 /**
  * A class for interfacing with SBC's GPIO pins.

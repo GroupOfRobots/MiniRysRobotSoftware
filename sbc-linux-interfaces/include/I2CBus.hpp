@@ -4,6 +4,7 @@
 #include <memory>
 #include <mutex>
 #include <string>
+#include <cstdint>
 
 /**
  * A class for interfacing with SBC's I2C bus via i2cdev.

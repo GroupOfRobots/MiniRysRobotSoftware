@@ -19,6 +19,7 @@
 
 #include "network_socket_interface_linux.h"
 #include "log_module.h"
+#include <cstdint>
 
 #define MAX_RECV_BUF_LEN 4096
 

@@ -4,6 +4,9 @@
 #include <cstring>
 #include <fstream>
 #include <thread>
+#include <stdexcept>
+#include <cstdint>
+#include <algorithm>
 
 using namespace std::chrono_literals;
 

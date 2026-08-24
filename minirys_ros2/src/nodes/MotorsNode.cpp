@@ -2,6 +2,7 @@
 
 #include <chrono>
 #include <functional>
+#include <algorithm>
 
 using namespace std::chrono_literals;
 using std::placeholders::_1;

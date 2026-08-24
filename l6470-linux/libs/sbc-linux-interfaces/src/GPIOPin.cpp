@@ -2,6 +2,8 @@
 
 #include <cstring>
 #include <fstream>
+#include <stdexcept>
+#include <cstdint>
 
 GPIOPin::GPIOPin(std::string gpioDirectory):
 	gpioDirectory(std::move(gpioDirectory)) {}

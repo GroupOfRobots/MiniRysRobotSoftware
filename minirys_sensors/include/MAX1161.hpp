@@ -3,6 +3,7 @@
 #include <I2CBus.hpp>
 
 #include <memory>
+#include <cstdint>
 
 /**
  * MAX11612-MAX11617 ADC interface class.

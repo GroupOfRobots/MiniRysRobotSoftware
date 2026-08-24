@@ -2,6 +2,7 @@
 
 #include <fstream>
 #include <iostream>
+#include <cstdint>
 
 TimeMeasure::TimeMeasure(int histogramBins, uint64_t binWidth, int topValuesCount) {
 	this->histogramBins = histogramBins;

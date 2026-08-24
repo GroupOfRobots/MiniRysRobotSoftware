@@ -12,6 +12,7 @@
 #include <std_msgs/msg/bool.hpp>
 #include <std_msgs/msg/float64.hpp>
 #include <memory>
+#include <cstdint>
 
 class MotorsControllerNode: public rclcpp::Node {
 public:

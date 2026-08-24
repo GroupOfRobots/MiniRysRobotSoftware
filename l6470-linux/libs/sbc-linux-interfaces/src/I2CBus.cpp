@@ -11,6 +11,8 @@
 #include <linux/i2c.h>
 // ioctl()
 #include <sys/ioctl.h>
+#include <stdexcept>
+#include <cstdint>
 
 I2CBus::I2CBus(const std::string& devicePath) {
 	this->fileDescriptor = open(devicePath.c_str(), O_RDWR);

@@ -32,6 +32,7 @@
 #include <iostream>
 
 #include "motorsclass.h"
+#include <cstdint>
 
 #define BUSY_PIN_NOT_USED	0xFF
 

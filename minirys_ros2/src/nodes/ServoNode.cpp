@@ -2,6 +2,7 @@
 
 #include <chrono>
 #include <functional>
+#include <stdexcept>
 
 using namespace std::chrono_literals;
 using std::placeholders::_1;
@@ -12,15 +13,20 @@ ServoNode::ServoNode(rclcpp::NodeOptions options):
 	output(0.125f) {
 	this->declare_parameter("updateFrequency", rclcpp::ParameterValue(10.0));
 	this->declare_parameter("pwmFrequency", rclcpp::ParameterValue(50.0));
+	this->declare_parameter("pwmChip", rclcpp::ParameterValue(0));
+	this->declare_parameter("pwmChannel", rclcpp::ParameterValue(1));
 
 	auto period = std::chrono::duration<double>(1.0 / this->get_parameter("updateFrequency").as_double());
 	RCLCPP_INFO_STREAM(this->get_logger(), "Got param: update period (s) " << period.count());
 	auto pwmFrequency = this->get_parameter("pwmFrequency").as_double();
 	RCLCPP_INFO_STREAM(this->get_logger(), "Got param: pwmFrequency " << pwmFrequency);
+	auto pwmChip = this->get_parameter("pwmChip").as_int();
+	auto pwmChannel = this->get_parameter("pwmChannel").as_int();
+	RCLCPP_INFO_STREAM(this->get_logger(), "Got param: pwmChip " << pwmChip << ", pwmChannel " << pwmChannel);
 
 	RCLCPP_INFO_STREAM(this->get_logger(), "PWM: initializing");
 	this->pin = 13;
-	this->pwm = PWMPin::makeShared(0, 1);
+	this->pwm = PWMPin::makeShared(pwmChip, pwmChannel);
 	this->pwm->setFrequency(pwmFrequency);
 	this->pwm->setDuty(0.2);
 	this->pwm->enable();

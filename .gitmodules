@@ -3,5 +3,5 @@
 	url = https://github.com/GroupOfRobots/MiniRysMsgs.git
 [submodule "vision_opencv"]
 	path = vision_opencv
-	url = https://github.com/ros-perception/vision_opencv.git
-	branch = humble
+	url = https://github.com/jab3onski/vision_opencv.git
+	branch = rpi5-minirys-support

@@ -28,6 +28,7 @@
 #include "network_socket_interface_linux.h"
 #include "lipkg.h"
 #include "log_module.h"
+#include <cstdint>
 
 namespace ldlidar {
 

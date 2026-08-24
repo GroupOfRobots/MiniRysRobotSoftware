@@ -53,6 +53,9 @@
     ros__parameters:
       updateFrequency: 2.0
       pwmFrequency: 50.0 # 10.0
+      # Pi 5: fan is GPIO18 = RP1 PWM0 channel 2 (was channel 0 on the Pi 4)
+      pwmChip: 0
+      pwmChannel: 2
 
   motors_ve:
     ros__parameters:
@@ -67,6 +70,9 @@
     ros__parameters:
       updateFrequency: 10.0
       pwmFrequency: 50.0
+      # Pi 5: servo is GPIO13 = RP1 PWM0 channel 1 (unchanged from the Pi 4)
+      pwmChip: 0
+      pwmChannel: 1
 
   # Control Subsystem
   fan_regulator_cs:

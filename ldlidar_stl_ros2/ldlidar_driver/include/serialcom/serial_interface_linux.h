@@ -41,6 +41,7 @@ namespace asmtermios {
 #include <string>
 #include <thread>
 #include <vector>
+#include <cstdint>
 
 namespace ldlidar {
 

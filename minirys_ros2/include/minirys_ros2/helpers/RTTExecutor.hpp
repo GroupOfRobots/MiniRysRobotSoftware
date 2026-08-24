@@ -31,6 +31,7 @@
 #include <memory>
 #include <sched.h>
 #include <vector>
+#include <cstdint>
 
 /**
  * Instrumented executor that syncs Executor::spin functions with rttest_spin
@@ -52,6 +53,16 @@ public:
 	 * Extends default Executor constructor
 	 */
 	RTTExecutor(const rclcpp::ExecutorOptions& options = rclcpp::ExecutorOptions());
+
+	/**
+	 * Build ExecutorOptions carrying the TLSF real-time memory strategy.
+	 *
+	 * Needed because ROS 2 Jazzy removed Executor::set_memory_strategy(); the
+	 * strategy can only be supplied at construction time now.
+	 */
+	static rclcpp::ExecutorOptions tlsfExecutorOptions(
+		rclcpp::ExecutorOptions options = rclcpp::ExecutorOptions()
+	);
 
 	int init(int iterations, char* filename, bool setupMemory);
 

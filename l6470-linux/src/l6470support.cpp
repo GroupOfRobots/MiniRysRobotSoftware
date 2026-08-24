@@ -33,6 +33,7 @@
 #endif
 
 #include "l6470.h"
+#include <cstdint>
 
 static unsigned long ceil(float f) {
 	int i = (int) f;

@@ -22,6 +22,7 @@
 #include "ros2_api.h"
 #include "ldlidar_driver.h"
 #include <cstdlib>
+#include <cstdint>
 
 void  ToLaserscanMessagePublish(ldlidar::Points2D& src, double lidar_spin_freq, LaserScanSetting& setting,
   rclcpp::Node::SharedPtr& node, rclcpp::Publisher<sensor_msgs::msg::LaserScan>::SharedPtr& lidarpub);

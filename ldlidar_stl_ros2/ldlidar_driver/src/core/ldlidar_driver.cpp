@@ -19,6 +19,7 @@
  * limitations under the License.
  */
 #include "ldlidar_driver.h"
+#include <cstdint>
 
 namespace ldlidar {
 

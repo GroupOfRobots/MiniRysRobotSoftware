@@ -4,6 +4,7 @@
 
 #include <iostream>
 #include <csignal>
+#include <cstdint>
 
 static bool exitFlag = false;
 

@@ -20,6 +20,7 @@
  */
 
 #include "tofbf.h"
+#include <algorithm>
 
 namespace ldlidar {
 

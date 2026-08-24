@@ -2,6 +2,8 @@
 #include <iostream>
 #include <chrono>
 #include <functional>
+#include <cstdint>
+#include <algorithm>
 
 
 using namespace std::chrono_literals;

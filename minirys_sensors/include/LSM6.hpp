@@ -4,6 +4,7 @@
 #include <I2CBus.hpp>
 
 #include <memory>
+#include <cstdint>
 
 /**
  * LSM6 (~DS3, ~DS33) interface class.

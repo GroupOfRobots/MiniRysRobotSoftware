@@ -1,9 +1,15 @@
 #include "minirys_ros2/helpers/RTTExecutor.hpp"
 
 #include <iostream>
+#include <cstdint>
 
 using rclcpp::memory_strategies::allocator_memory_strategy::AllocatorMemoryStrategy;
 using TLSFAllocatorMemoryStrategy = AllocatorMemoryStrategy<tlsf_heap_allocator<void>>;
+
+rclcpp::ExecutorOptions RTTExecutor::tlsfExecutorOptions(rclcpp::ExecutorOptions options) {
+	options.memory_strategy = TLSFAllocatorMemoryStrategy::make_shared();
+	return options;
+}
 
 RTTExecutor::RTTExecutor(const rclcpp::ExecutorOptions& options):
 	rclcpp::Executor(options),
@@ -44,8 +50,15 @@ int RTTExecutor::init(int iterations, char* filename, bool setupMemory = false) 
 		return initResult;
 	}
 
-	RCLCPP_INFO(this->logger, "Setting executor memory strategy");
-	this->set_memory_strategy(TLSFAllocatorMemoryStrategy::make_shared());
+	// ROS 2 Jazzy removed rclcpp::Executor::set_memory_strategy(), which Humble
+	// still had. The memory strategy is now fixed when the executor is built, so
+	// construct the executor as RTTExecutor(RTTExecutor::tlsfExecutorOptions())
+	// to get the TLSF real-time allocator that this branch used to install here.
+	RCLCPP_INFO(
+		this->logger,
+		"Executor memory strategy is fixed at construction time on Jazzy; "
+		"use RTTExecutor::tlsfExecutorOptions() to select the TLSF strategy"
+	);
 
 	RCLCPP_INFO(this->logger, "Locking memory");
 	/**

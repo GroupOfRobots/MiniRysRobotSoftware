@@ -31,6 +31,7 @@
 
 #include "ldlidar_datatype.h"
 #include "tofbf.h"
+#include <cstdint>
 
 namespace ldlidar {
 

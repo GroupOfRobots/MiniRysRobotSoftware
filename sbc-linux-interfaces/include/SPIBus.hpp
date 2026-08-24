@@ -4,6 +4,7 @@
 #include <mutex>
 #include <string>
 #include <vector>
+#include <cstdint>
 
 // SPIDEV defines (SPI_MODE_*, SPI_IOC_WR_* etc)
 // Note: include as C for proper linking, see:

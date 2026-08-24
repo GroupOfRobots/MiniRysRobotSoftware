@@ -5,6 +5,7 @@
 #include <minirys_msgs/msg/rt_test_result.hpp>
 #include <rclcpp/rclcpp.hpp>
 #include <rttest/rttest.h>
+#include <cstdint>
 
 class RTTestNode: public rclcpp::Node {
 public:

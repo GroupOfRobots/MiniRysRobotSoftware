@@ -19,6 +19,7 @@
 
 #include "serial_interface_linux.h"
 #include "log_module.h"
+#include <cstdint>
 
 
 #define MAX_ACK_BUF_LEN 4096

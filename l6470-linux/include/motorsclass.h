@@ -37,6 +37,7 @@
 #include <linux/spi/spi.h>
 #include "l6470.h"
 #include "l6470constants.h"
+#include <cstdint>
 
 #define GPIO_BUSY_IN	2
 #define GPIO_RESET_OUT 	3
