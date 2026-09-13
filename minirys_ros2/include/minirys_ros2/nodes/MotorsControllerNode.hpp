@@ -53,7 +53,13 @@ private:
 
 	rclcpp::Time standingUpStart;
 
+	double pidAngleTv;
+
+	double pidSpeedTv;
+
 	bool enableSpeedRegulator;
+
+	bool invertAngle;
 
 	bool invertLeftMotor;
 
@@ -62,15 +68,15 @@ private:
     double wheelRadius;
 
     double wheelSeparation;
-	// m/s?, TODO: get from maxWheelSpeed
+
 	double maxLinearSpeed;
-	// rps, TODO: get from maxWheelSpeed
+
 	double maxRotationSpeed;
-	// rps
+
 	double maxWheelSpeed;
-	// rad?
+
     double maxStandUpSpeed;
-    // rad?
+
 	double maxBalancingAngle;
 
 	std::unique_ptr<pid_regulator::PIDRegulator> anglePidRegulator;

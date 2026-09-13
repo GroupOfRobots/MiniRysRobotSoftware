@@ -29,9 +29,12 @@ MotorsControllerNode::MotorsControllerNode(rclcpp::NodeOptions options):
 	// Declare parameters
 	// General settings
 	this->declare_parameter("updateFrequency", rclcpp::ParameterValue(100.0));
+	this->declare_parameter("invertAngle", rclcpp::ParameterValue(false));
 	this->declare_parameter("invertLeftMotor", rclcpp::ParameterValue(false));
 	this->declare_parameter("invertRightMotor", rclcpp::ParameterValue(false));
 	this->declare_parameter("enableSpeedRegulator", rclcpp::ParameterValue(true));
+	this->declare_parameter("pidAngleTv", rclcpp::ParameterValue(10.0));
+	this->declare_parameter("pidSpeedTv", rclcpp::ParameterValue(10.0));
     this->declare_parameter("wheelRadius", rclcpp::ParameterValue(0.0));
     this->declare_parameter("wheelSeparation", rclcpp::ParameterValue(0.0));
 
@@ -50,6 +53,8 @@ MotorsControllerNode::MotorsControllerNode(rclcpp::NodeOptions options):
 	this->declare_parameter("pidAngleKp", rclcpp::ParameterValue(0.0));
 	this->declare_parameter("pidAngleTi", rclcpp::ParameterValue(0.0));
 	this->declare_parameter("pidAngleTd", rclcpp::ParameterValue(0.0));
+	this->declare_parameter("pidAngleN", rclcpp::ParameterValue(10.0));
+	this->declare_parameter("pidSpeedN", rclcpp::ParameterValue(10.0));
 
 	parametersCallbackHandle = this->add_on_set_parameters_callback(
 		std::bind(&MotorsControllerNode::setParametersAtomically, this, std::placeholders::_1));
@@ -57,9 +62,15 @@ MotorsControllerNode::MotorsControllerNode(rclcpp::NodeOptions options):
 	// Get and save/use the parameters
     std::this_thread::sleep_for(100ms);
 	auto period = std::chrono::duration<double>(1.0 / this->get_parameter("updateFrequency").as_double());
+	this->invertAngle = this->get_parameter("invertAngle").as_bool();
+	RCLCPP_INFO_STREAM(this->get_logger(), "Got param: invertAngle " << this->invertAngle);
 	this->invertLeftMotor = this->get_parameter("invertLeftMotor").as_bool();
 	this->invertRightMotor = this->get_parameter("invertRightMotor").as_bool();
 	this->enableSpeedRegulator = this->get_parameter("enableSpeedRegulator").as_bool();
+	this->pidAngleTv = this->get_parameter("pidAngleTv").as_double();
+	RCLCPP_INFO_STREAM(this->get_logger(), "Got param: pidAngleTv " << this->pidAngleTv);
+	this->pidSpeedTv = this->get_parameter("pidSpeedTv").as_double();
+	RCLCPP_INFO_STREAM(this->get_logger(), "Got param: pidSpeedTv " << this->pidSpeedTv);
     this->wheelRadius = this->get_parameter("wheelRadius").as_double();
     this->wheelSeparation = this->get_parameter("wheelSeparation").as_double();
 
@@ -85,6 +96,13 @@ MotorsControllerNode::MotorsControllerNode(rclcpp::NodeOptions options):
 	
 	this->speedPidRegulator = std::make_unique<pid_regulator::PIDRegulator>((float) period.count(), (float) pidSpeedKp, (float) pidSpeedTi, (float) pidSpeedTd);
 	this->anglePidRegulator = std::make_unique<pid_regulator::PIDRegulator>((float) period.count(), (float) pidAngleKp, (float) pidAngleTi, (float) pidAngleTd);
+
+	auto pidAngleN = this->get_parameter("pidAngleN").as_double();
+	auto pidSpeedN = this->get_parameter("pidSpeedN").as_double();
+	RCLCPP_INFO_STREAM(this->get_logger(), "Got param: pidAngleN " << pidAngleN);
+	RCLCPP_INFO_STREAM(this->get_logger(), "Got param: pidSpeedN " << pidSpeedN);
+	this->anglePidRegulator->setN((float) pidAngleN);
+	this->speedPidRegulator->setN((float) pidSpeedN);
 
 	// Setup the clock (for standing up)
 	this->steadyROSClock = rclcpp::Clock(RCL_STEADY_TIME);
@@ -206,8 +224,11 @@ void MotorsControllerNode::receiveBalanceMode(const std_msgs::msg::Bool::SharedP
 }
 
 void MotorsControllerNode::receiveAngularPose(const minirys_msgs::msg::AngularPose::SharedPtr message) {
-	this->robotAngularPosition = message->angular_position;
-	this->robotAngularVelocity = message->angular_velocity;
+	// The sign is applied here, at the source, so that the regulators, the |angle| > 0.7 rad
+	// abort threshold and the direction choice in standUp() all see one convention.
+	const double sign = this->invertAngle ? -1.0 : 1.0;
+	this->robotAngularPosition = sign * message->angular_position;
+	this->robotAngularVelocity = sign * message->angular_velocity;
 }
 
 void MotorsControllerNode::receiveMotorLSpeed(const std_msgs::msg::Float64::SharedPtr message) {
@@ -273,10 +294,10 @@ std::pair<double, double> MotorsControllerNode::calculateSpeedsBalancing() {
 	double outputTargetAngle = 0.0f;
     double currentSpeed = (this->motorSpeedL + this->motorSpeedR) / 2;
 	if (this->enableSpeedRegulator) {
-	outputTargetAngle = this->speedPidRegulator->pid_aw(currentSpeed, this->targetForwardSpeed, 10.0f, 0.25);
+	outputTargetAngle = this->speedPidRegulator->pid_aw(currentSpeed, this->targetForwardSpeed, this->pidSpeedTv, 0.25);
 	outputTargetAngle = std::min(std::max(-outputTargetAngle, -0.25), 0.25);
 	}
-    	double outputWheelSpeed = this->anglePidRegulator->pid_aw(this->robotAngularPosition,outputTargetAngle, 10.0f, this->maxWheelSpeed);
+    	double outputWheelSpeed = this->anglePidRegulator->pid_aw(this->robotAngularPosition,outputTargetAngle, this->pidAngleTv, this->maxWheelSpeed);
 	return {
 
 		std::min(std::max(outputWheelSpeed + this->targetRotationSpeed, -this->maxWheelSpeed), this->maxWheelSpeed),
@@ -285,6 +306,16 @@ std::pair<double, double> MotorsControllerNode::calculateSpeedsBalancing() {
 }
 
 std::pair<double, double> MotorsControllerNode::standUp() {
+	// if the robot is already upright, hand over to the regulator
+	// immediately, without the start-up kick.
+	if (std::abs(this->robotAngularPosition) <= 0.3) {
+		this->standingUpDir = 0;
+		this->balancing = true;
+		this->anglePidRegulator->clear();
+		this->speedPidRegulator->clear();
+		return {0.0, 0.0};
+	}
+
 	if (this->standingUpDir == 0) {
 		this->standingUpDir = this->robotAngularPosition < 0 ? -1 : 1;
 		this->standingUpPhase = 0;
@@ -340,6 +371,16 @@ MotorsControllerNode::setParametersAtomically(const std::vector<rclcpp::Paramete
 			this->anglePidRegulator->setTi(value);
 		} else if (name == "pidAngleTd") {
 			this->anglePidRegulator->setTd(value);
+		} else if (name == "maxStandUpSpeed") {
+			this->maxStandUpSpeed = value;
+		} else if (name == "pidAngleN") {
+			this->anglePidRegulator->setN(value);
+		} else if (name == "pidSpeedN") {
+			this->speedPidRegulator->setN(value);
+		} else if (name == "pidAngleTv") {
+			this->pidAngleTv = value;
+		} else if (name == "pidSpeedTv") {
+			this->pidSpeedTv = value;
 		} else {
 			RCLCPP_INFO_STREAM(this->get_logger(), "Unknown param");
         }
