@@ -43,14 +43,11 @@ MotorsNode::MotorsNode(rclcpp::NodeOptions options):
 
 	RCLCPP_INFO_STREAM(this->get_logger(), "L6470: configuring");
 	// Set OSCIN pin of right stepper motor driver to be driven by the OSCOUT of left motor driver, in order to synchronize clocks
-    this->motors->setOscillatorMode(L6470_CONFIG_OSC_EXT_16MHZ_XTAL_DRIVE, LEFT_MOTOR);
+    this->motors->setOscillatorMode(L6470_CONFIG_OSC_EXT_CLK_16MHZ, LEFT_MOTOR);
     this->motors->setOscillatorMode(L6470_CONFIG_OSC_INT_16MHZ_OSCOUT_16MHZ, RIGHT_MOTOR);
-	// Set 62.5kHz PWM frequency
-	this->motors->setPWMFrequency(L6470_CONFIG_PWM_INT_DIV_1, L6470_CONFIG_PWM_DEC_MUL_2);
+	this->motors->setPWMFrequency(L6470_CONFIG_PWM_INT_DIV_2, L6470_CONFIG_PWM_DEC_MUL_2);
 	// Other CONFIG register values
 	this->motors->setPowSlewRate(L6470_CONFIG_POW_SR_260V_us);
-	//this->motors->setOverCurrentShutdown(L6470_CONFIG_OC_SD_DISABLE);
-	//this->motors->setVoltageCompensation(TL6470_CONFIG_VS_COMP_DISABLE);
 	this->motors->setSwitchModeConfig(TL6470_CONFIG_SW_MODE_USER);
 	// Setup stepping, speeds etc
 	this->motors->configStepSelMode(L6470_STEP_SEL_1_64);
@@ -65,8 +62,8 @@ MotorsNode::MotorsNode(rclcpp::NodeOptions options):
 	this->motors->setDeceleration(accelerationSPS);
     RCLCPP_INFO_STREAM(this->get_logger(), "Got param: Deceleration " << accelerationSPS);
 	// Current/voltage settings
-	this->motors->setOverCurrentThreshold(L6470_OCD_TH_2250mA);
-
+	this->motors->setOverCurrentThreshold(L6470_OCD_TH_3000mA);
+	this->motors->setVoltageCompensation(TL6470_CONFIG_VS_COMP_ENABLE);
 	Motors::BEMFConfig bemfConfig;
 	// Arm B (default): derived from ST AN4144 for the 17HS4401 at 1.7A/phase on the 24V rail.
 	bemfConfig.kvalHold = 0x09;
@@ -93,28 +90,7 @@ MotorsNode::MotorsNode(rclcpp::NodeOptions options):
 
 	this->motors->setBEMFConfig(bemfConfig);
 
-	// 0x28 = (40+1) * 31.25 = 1281mA, i.e. 75% of the 17HS4401's rated 1.7A/phase.
-	// (The old comment here claimed 85%, which was computed against a mistaken 1.5A rating.
-	// 85% of 1.7A would be ~1445mA = 0x2D. Left at 0x28 deliberately: the lower threshold trips
-	// earlier, which is the conservative choice while the torque bench is still unrun.)
-	this->motors->setStallCurrentThreshold(0x28);
-
-	// SUPERSEDED - do not uncomment. Predates the AN4144 derivation and would reinstate the
-	// wrong FN_SLP (0x26) and KVAL (0x18/0x08) by the back door. Use the arm A block above.
-	//this->motors->setParam(L6470_PARAM_STALL_TH, 0x40);
-	//this->motors->setAccCurrentKVAL(0x18);
-	//this->motors->setDecCurrentKVAL(0x18);
-	//this->motors->setRunCurrentKVAL(0x18);
-	//this->motors->setHoldCurrentKVAL(0x08);
-	// Disable BEMF compensation and the FLAG (alarm) pin
-	//this->motors->setBackEMF();
-	
-	// Enable BEMF compensation with first dimensioning parameters
-	//this->motors->setParam(L6470_PARAM_INT_SPD, 0x165A);
-	//this->motors->setParam(L6470_PARAM_ST_SLP, 0x14);
-	//this->motors->setParam(L6470_PARAM_FN_SLP_ACC, 0x26);
-	//this->motors->setParam(L6470_PARAM_FN_SLP_DEC, 0x26);
-	//this->motors->setParam(L6470_PARAM_ALARM_EN, 0x00);
+	this->motors->setStallCurrentThreshold(0x4F);   // 2.50 A - clears the 1.9 A sweep point
 
 	// Debug: read the parameters back to check they were set correctly
 	/*auto dbgAlarm = this->motors->getParam(L6470_PARAM_ALARM_EN);
@@ -141,6 +117,18 @@ MotorsNode::MotorsNode(rclcpp::NodeOptions options):
 
 	auto stallThreshold = this->motors->getStallCurrentThreshold(0);
 	RCLCPP_INFO_STREAM(this->get_logger(), "STALL_TH: 0x" << std::hex << (int)stallThreshold[0]);
+
+	// Motor 0 = LEFT = last IC in the daisy chain.
+	for (uint8_t i = 0; i < 2; ++i) {
+		this->motors->getStallCurrentThreshold(i);
+		auto kh = this->motors->getParam(L6470_PARAM_KVAL_HOLD);
+		auto kr = this->motors->getParam(L6470_PARAM_KVAL_RUN);
+		auto cfg = this->motors->getParam(L6470_PARAM_CONFIG);
+		RCLCPP_INFO_STREAM(this->get_logger(), "motor " << (int)i
+			<< "  KVAL_HOLD: 0x" << std::hex << kh << "  KVAL_RUN: 0x" << kr << std::dec
+			<< "  CONFIG: 0x" << std::hex << cfg << std::dec
+			<< "  EN_VSCOMP: " << ((cfg & 0x0020) ? "ON" : "off"));
+	}
 
 	RCLCPP_INFO_STREAM(this->get_logger(), "L6470: setup done");
 
