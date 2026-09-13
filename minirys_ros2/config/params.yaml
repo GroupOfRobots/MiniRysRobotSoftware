@@ -3,9 +3,9 @@
   battery_vr:
     ros__parameters:
       updateFrequency: 10.0
-      cellMultiplier1: 2.55
-      cellMultiplier2: 5.11
-      cellMultiplier3: 7.68
+      cellMultiplier1: 2.568013
+      cellMultiplier2: 4.663120
+      cellMultiplier3: 6.712471
       movingAverageWeight: 0.5
       undervoltageThresholdWarning: 3.3
       undervoltageThresholdError: 3.1
@@ -18,10 +18,9 @@
   imu_vr:
     ros__parameters:
       updateFrequency: 100.0
-      filterFactor: 0.05
-      #angleCorrection: 0.03 #(Yellow 0.000346) #-0.189545 orange 0.042729
+      filterFactor: 0.0500
       angleCorrection: 0.046
-      angleHistorySize: 4
+      angleHistorySize: 8
       gyroOffsetX: 3.850143 #(Yellow 3.850143) #in deg
       #gyroOffsetY: -5.236362 #(Yellow -5.236362) #in deg
       gyroOffsetY: -3.128163 # Black-Yellow robot
@@ -62,9 +61,15 @@
       updateFrequency: 100.0
       stepsPerRevolution: 200.0
       maxSpeed: 48.8318530718 # 2*Pi = 1rps
-      acceleration: 81.0 # 2*Pi = 1rps
-      #acceleration: 250.0
+      acceleration: 150.0
       wheelRadius: 0.055
+      kvalHoldIdle: 9 # 0x09, at rest, ~0.03 A/phase
+      kvalHoldBalancing: 38
+      kvalRun: 38
+      bemfFnSlpDec: 36
+      bemfFnSlpAcc: 36
+      bemfStSlp: 20
+      bemfIntSpeed: 5722
 
   servo_ve:
     ros__parameters:
@@ -78,45 +83,48 @@
   fan_regulator_cs:
     ros__parameters:
       updateFrequency: 2.0
-      fanLevelLow: 0.6
-      fanLevelMedium: 0.8
-      fanLevelHigh: 1.0
-      thresholdCPUWarning: 50.0
-      thresholdCPUCritical: 65.0
+      fanLevelLow: 0.35   # 2026-09-07: set manually on request
+      fanLevelMedium: 0.6
+      fanLevelHigh: 0.85
+      thresholdCPUWarning: 55.0
+      thresholdCPUCritical: 75.0
       thresholdMainWarning: 45.0
       thresholdMainCritical: 60.0
 
   motors_controller_cs:
     ros__parameters:
       updateFrequency: 100.0
+      invertAngle: true
       invertLeftMotor: true
       invertRightMotor: false
-      enableSpeedRegulator: false
+      enableSpeedRegulator: true
       wheelRadius: 0.055
       wheelSeparation: 0.134
       maxLinearSpeed: 15.8495559215 # 2*Pi = 1rps
       maxRotationSpeed: 15.8495559215 # 2*Pi = 1rps
       maxWheelSpeed: 15.8495559215 # 2*Pi = 1rps
-      maxStandUpSpeed: 8.0 # 2*Pi = 1rps
+      maxStandUpSpeed: 6.0
       maxBalancingAngle: 0.30
-      #pidSpeedKp: 0.0013 #0.001 0.05 to za duzo 0.01 git
-      #pidSpeedTi: 0.05 #0.00000005 0.0005 git 0.5 to zajebiscie duzy uchyb ustalony 5.5 ogromne oscylacje
-      #pidSpeedTd: 0.0016 #0.01
-      #pidAngleKp: 43.3   #100.0
-      #pidAngleTi: 0.5 # 0.8   #1.61
-      #pidAngleTd: 0.09 #0.00011     #0.00001
+      pidAngleKp: 34.0
+      pidAngleTi: 0.5
+      # Td 0.14 checked twice: WITHOUT the filter it made things worse (derivative noise);
+      # with the filter it tied with 0.09 but with wider swings. Td stays at 0.09.
+      pidAngleTd: 0.09
+      pidSpeedKp: 0.0013
+      pidSpeedTi: 0.05
+      pidSpeedTd: 0.0016
 
-      # Black-Yellow robot
-      pidAngleKp: 10.0
-      pidAngleTd: 0.0
-      pidAngleTi: 1000.0
-      pidSpeedKp: 0.0
-      pidSpeedTd: 0.0
-      pidSpeedTi: 1000.0
+      # Chosen Tv = Ti (the classic back-calculation choice)
+      pidAngleTv: 0.5
+      pidSpeedTv: 0.05
+
+      pidAngleN: 5.0
+      pidSpeedN: 10.0
 
   odometry_cs:
     ros__parameters:
       updateFrequency: 100.0
+      invertAngle: true
       invertLeftMotor: true
       invertRightMotor: false
       wheelRadius: 0.055
