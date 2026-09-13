@@ -16,6 +16,17 @@ MotorsNode::MotorsNode(rclcpp::NodeOptions options):
 	this->declare_parameter("maxSpeed", rclcpp::ParameterValue(2.0 * M_PI));
 	this->declare_parameter("acceleration", rclcpp::ParameterValue(2.0 * M_PI));
     this->declare_parameter("wheelRadius", rclcpp::ParameterValue(0.0));
+	// KVALs as parameters -- the supply current limit requires
+	// tuning the current draw without rebuilding the package.
+	this->declare_parameter("kvalHoldIdle", rclcpp::ParameterValue(0x09));
+	this->declare_parameter("kvalHoldBalancing", rclcpp::ParameterValue(0x36));
+	this->declare_parameter("kvalRun", rclcpp::ParameterValue(0x36));
+
+	// BEMF compensation registers exposed as parameters
+	this->declare_parameter("bemfIntSpeed", rclcpp::ParameterValue(0x165A));
+	this->declare_parameter("bemfStSlp", rclcpp::ParameterValue(0x14));
+	this->declare_parameter("bemfFnSlpAcc", rclcpp::ParameterValue(0x66));
+	this->declare_parameter("bemfFnSlpDec", rclcpp::ParameterValue(0x66));
 
 	auto period = std::chrono::duration<double>(1.0 / this->get_parameter("updateFrequency").as_double());
 	RCLCPP_INFO_STREAM(this->get_logger(), "Got param: update period (s) " << period.count());
@@ -65,28 +76,38 @@ MotorsNode::MotorsNode(rclcpp::NodeOptions options):
 	this->motors->setOverCurrentThreshold(L6470_OCD_TH_3000mA);
 	this->motors->setVoltageCompensation(TL6470_CONFIG_VS_COMP_ENABLE);
 	Motors::BEMFConfig bemfConfig;
-	// Arm B (default): derived from ST AN4144 for the 17HS4401 at 1.7A/phase on the 24V rail.
-	bemfConfig.kvalHold = 0x09;
-	bemfConfig.kvalRun  = 0x1B;
-	bemfConfig.kvalAcc  = 0x1B;
-	bemfConfig.kvalDec  = 0x1B;
-	bemfConfig.intSpd   = 0x165A;
-	bemfConfig.stSlp    = 0x14;
-	bemfConfig.fnSlpAcc = 0x66;
-	bemfConfig.fnSlpDec = 0x66;
-
-	// Arm A (legacy): the pre-AN4144 values, kept for the A/B torque comparison.
-	// They assumed 1.5A/phase, and divided the inductive term by 4 along with the BEMF term,
-	// which understates FN_SLP by ~2.7x. FN_SLP governs compensation above INT_SPEED, so arm A
-	// should droop in phase current (and lose steps earlier) at high speed, while matching arm B
-	// on static holding torque, which KVAL alone sets.
-	// Uncomment to override the values above and run arm A:
-	//bemfConfig.kvalHold = 0x08;
-	//bemfConfig.kvalRun  = 0x18;
-	//bemfConfig.kvalAcc  = 0x18;
-	//bemfConfig.kvalDec  = 0x18;
-	//bemfConfig.fnSlpAcc = 0x26;
-	//bemfConfig.fnSlpDec = 0x26;
+	this->kvalHoldIdle = static_cast<uint8_t>(this->get_parameter("kvalHoldIdle").as_int());
+	this->kvalHoldBalancing = static_cast<uint8_t>(this->get_parameter("kvalHoldBalancing").as_int());
+	const uint8_t kvalRunParam = static_cast<uint8_t>(this->get_parameter("kvalRun").as_int());
+	this->kvalHoldRaised = false;
+	RCLCPP_INFO_STREAM(
+		this->get_logger(),
+		"KVAL: hold idle 0x" << std::hex << static_cast<int>(this->kvalHoldIdle)
+			<< "  hold balancing 0x" << static_cast<int>(this->kvalHoldBalancing)
+			<< "  run 0x" << static_cast<int>(kvalRunParam) << std::dec
+	);
+	bemfConfig.kvalHold = this->kvalHoldIdle;   // raised to kvalHoldBalancing by receiveBalanceMode()
+	bemfConfig.kvalRun = kvalRunParam;   // kvalRun from params.yaml
+	bemfConfig.kvalAcc = kvalRunParam;
+	bemfConfig.kvalDec = kvalRunParam;
+	// Now parameter-driven (see declare_parameter above). Defaults = the old
+	// hardcoded 0x165A / 0x14 / 0x66 / 0x66, so an unmodified params.yaml behaves
+	// exactly as before.
+	const uint16_t bemfIntSpeed = static_cast<uint16_t>(this->get_parameter("bemfIntSpeed").as_int());
+	const uint8_t bemfStSlp = static_cast<uint8_t>(this->get_parameter("bemfStSlp").as_int());
+	const uint8_t bemfFnSlpAcc = static_cast<uint8_t>(this->get_parameter("bemfFnSlpAcc").as_int());
+	const uint8_t bemfFnSlpDec = static_cast<uint8_t>(this->get_parameter("bemfFnSlpDec").as_int());
+	bemfConfig.intSpd = bemfIntSpeed;
+	bemfConfig.stSlp = bemfStSlp;
+	bemfConfig.fnSlpAcc = bemfFnSlpAcc;
+	bemfConfig.fnSlpDec = bemfFnSlpDec;
+	RCLCPP_INFO_STREAM(
+		this->get_logger(),
+		"BEMF: INT_SPEED 0x" << std::hex << static_cast<int>(bemfIntSpeed)
+			<< "  ST_SLP 0x" << static_cast<int>(bemfStSlp)
+			<< "  FN_SLP_ACC 0x" << static_cast<int>(bemfFnSlpAcc)
+			<< "  FN_SLP_DEC 0x" << static_cast<int>(bemfFnSlpDec) << std::dec
+	);
 
 	this->motors->setBEMFConfig(bemfConfig);
 
@@ -136,6 +157,12 @@ MotorsNode::MotorsNode(rclcpp::NodeOptions options):
 		"internal/motor_command",
 		10,
 		std::bind(&MotorsNode::receiveMotorCommand, this, _1)
+	);
+
+	this->balanceModeSubscription = this->create_subscription<std_msgs::msg::Bool>(
+		"balance_mode",
+		10,
+		std::bind(&MotorsNode::receiveBalanceMode, this, _1)
 	);
 
 	this->motorPositionLPublisher = this->create_publisher<std_msgs::msg::Float64>("internal/motor_position_l", 10);
@@ -235,6 +262,20 @@ void MotorsNode::update() {
 	this->motorSpeedRPublisher->publish(speedMessageR);
 	this->motorStatusLPublisher->publish(statusMessageL);
 	this->motorStatusRPublisher->publish(statusMessageR);
+}
+
+void MotorsNode::receiveBalanceMode(const std_msgs::msg::Bool::SharedPtr message) {
+	if (message->data == this->kvalHoldRaised) {
+		return;
+	}
+	this->kvalHoldRaised = message->data;
+	const uint8_t kval = this->kvalHoldRaised ? this->kvalHoldBalancing : this->kvalHoldIdle;
+	this->motors->setHoldCurrentKVAL(kval);
+	RCLCPP_INFO_STREAM(
+		this->get_logger(),
+		"KVAL_HOLD -> 0x" << std::hex << static_cast<int>(kval) << std::dec
+			<< (this->kvalHoldRaised ? "  (balancing)" : "  (idle)")
+	);
 }
 
 void MotorsNode::receiveMotorCommand(const minirys_msgs::msg::MotorCommand::SharedPtr message) {
