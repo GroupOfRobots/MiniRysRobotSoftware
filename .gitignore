@@ -10,6 +10,9 @@
 !.vscode/extensions.json
 !.vscode/*.code-snippets
 
+#Ignore backups files
+*.bak*
+
 # Local History for Visual Studio Code
 .history/
 
