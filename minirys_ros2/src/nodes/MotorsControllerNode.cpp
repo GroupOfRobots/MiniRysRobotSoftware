@@ -146,6 +146,12 @@ MotorsControllerNode::MotorsControllerNode(rclcpp::NodeOptions options):
 
 	this->motorCommandPublisher = this->create_publisher<minirys_msgs::msg::MotorCommand>("internal/motor_command", 10);
 
+	this->balanceDebugPublisher = this->create_publisher<std_msgs::msg::Float64MultiArray>("internal/balance_debug", 10);
+	this->dbgTargetAngle = 0.0;
+	this->dbgCurrentSpeed = 0.0;
+	this->dbgWheelSpeed = 0.0;
+	this->dbgMode = 0.0;
+
 	this->updateTimer = this->create_wall_timer(period, std::bind(&MotorsControllerNode::update, this));
 }
 
@@ -194,11 +200,20 @@ void MotorsControllerNode::update() {
 	}
 
 	if (this->balancing) {
+		this->dbgMode = 2.0;
 		speeds = this->calculateSpeedsBalancing();
 	} else if (this->targetBalancing) {
+		this->dbgMode = 1.0;
+		this->dbgTargetAngle = 0.0;
+		this->dbgWheelSpeed = 0.0;
+		this->dbgCurrentSpeed = (this->motorSpeedL + this->motorSpeedR) / 2;
 		speeds = this->standUp();
         //this->angleRegulator.zero();
 	} else {
+		this->dbgMode = 0.0;
+		this->dbgTargetAngle = 0.0;
+		this->dbgWheelSpeed = 0.0;
+		this->dbgCurrentSpeed = (this->motorSpeedL + this->motorSpeedR) / 2;
 		speeds = this->calculateSpeedsFlat();
 	}
 
@@ -209,6 +224,22 @@ void MotorsControllerNode::update() {
 	message.speed_r = speeds.second * (this->invertRightMotor ? 1 : -1);
 	//message.enable = true;
 	this->motorCommandPublisher->publish(message);
+
+	// [0]=measured angle [1]=target angle (speed-PID output)
+	// [2]=mean wheel speed [3]=target speed [4]=angle-PID output
+	// [5]=mode 0=flat 1=stand-up 2=balance [6]=speedL [7]=speedR
+	auto dbg = std_msgs::msg::Float64MultiArray();
+	dbg.data = {
+		this->robotAngularPosition,
+		this->dbgTargetAngle,
+		this->dbgCurrentSpeed,
+		this->targetForwardSpeed,
+		this->dbgWheelSpeed,
+		this->dbgMode,
+		this->motorSpeedL,
+		this->motorSpeedR
+	};
+	this->balanceDebugPublisher->publish(dbg);
 }
 
 void MotorsControllerNode::receiveVelocityCommand(const geometry_msgs::msg::Twist::SharedPtr message) {
@@ -298,6 +329,10 @@ std::pair<double, double> MotorsControllerNode::calculateSpeedsBalancing() {
 	outputTargetAngle = std::min(std::max(-outputTargetAngle, -0.25), 0.25);
 	}
     	double outputWheelSpeed = this->anglePidRegulator->pid_aw(this->robotAngularPosition,outputTargetAngle, this->pidAngleTv, this->maxWheelSpeed);
+
+	this->dbgTargetAngle = outputTargetAngle;
+	this->dbgCurrentSpeed = currentSpeed;
+	this->dbgWheelSpeed = outputWheelSpeed;
 	return {
 
 		std::min(std::max(outputWheelSpeed + this->targetRotationSpeed, -this->maxWheelSpeed), this->maxWheelSpeed),

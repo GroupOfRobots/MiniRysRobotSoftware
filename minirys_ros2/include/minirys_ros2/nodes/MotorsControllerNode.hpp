@@ -11,6 +11,7 @@
 #include <minirys_msgs/msg/motor_driver_status.hpp>
 #include <std_msgs/msg/bool.hpp>
 #include <std_msgs/msg/float64.hpp>
+#include <std_msgs/msg/float64_multi_array.hpp>
 #include <memory>
 #include <cstdint>
 
@@ -59,6 +60,14 @@ private:
 
 	bool enableSpeedRegulator;
 
+	double dbgTargetAngle;
+
+	double dbgCurrentSpeed;
+
+	double dbgWheelSpeed;
+
+	double dbgMode;
+
 	bool invertAngle;
 
 	bool invertLeftMotor;
@@ -87,6 +96,8 @@ private:
 	rclcpp::TimerBase::SharedPtr updateTimer;
 
 	rclcpp::Publisher<minirys_msgs::msg::MotorCommand>::SharedPtr motorCommandPublisher;
+
+	rclcpp::Publisher<std_msgs::msg::Float64MultiArray>::SharedPtr balanceDebugPublisher;
 
 	rclcpp::Subscription<geometry_msgs::msg::Twist>::SharedPtr velocityCommandSubscriber;
 
