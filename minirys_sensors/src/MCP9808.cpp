@@ -2,6 +2,8 @@
 #include <chrono>
 #include <cmath>
 #include <thread>
+#include <stdexcept>
+#include <cstdint>
 
 using namespace std::chrono_literals;
 

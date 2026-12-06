@@ -110,20 +110,42 @@ enum TL6470StepSel {
  */
 #define L6470_CONFIG_OSC_SEL_MASK		0x000F		///< Bit 0 - Bit 3
 
+/**
+ * Clock source, CONFIG[3:0] = EXT_CLK (bit 3) | OSC_SEL[2:0].
+ * See L6470 programming manual, Table 23 "Oscillator management".
+ *
+ * There are two DIFFERENT external families and confusing them is a hardware fault:
+ *
+ *   0x04-0x07  "External crystal or resonator"
+ *              OSCIN and OSCOUT both DRIVE a passive crystal/resonator.
+ *              The on-chip oscillator amplifier is ACTIVE.
+ *              Use ONLY with a real crystal fitted across OSCIN/OSCOUT.
+ *
+ *   0x0C-0x0F  "Ext clock source" -- crystal/resonator driver DISABLED.
+ *              OSCIN is a CLOCK INPUT; OSCOUT emits the inverted OSCIN signal.
+ *              Use when the clock is supplied by another device, e.g. the
+ *              OSCOUT of a second L6470 in a daisy chain.
+ *
+ * Driving a 0x04-0x07 device from another chip's push-pull OSCOUT puts two
+ * active drivers on one net. It may appear to work while corrupting the
+ * receiving device's clock, and hence its SPI shift register and STATUS reads.
+ */
 enum TL6470ConfigOsc {
-	L6470_CONFIG_OSC_INT_16MHZ = 0x0000,				///< Internal 16MHz, no output
-	L6470_CONFIG_OSC_EXT_8MHZ_XTAL_DRIVE = 0x0004,		///< External 8MHz crystal
-	L6470_CONFIG_OSC_EXT_16MHZ_XTAL_DRIVE = 0x0005,		///< External 16MHz crystal
-	L6470_CONFIG_OSC_EXT_24MHZ_XTAL_DRIVE = 0x0006,		///< External 24MHz crystal
-	L6470_CONFIG_OSC_EXT_32MHZ_XTAL_DRIVE = 0x0007,		///< External 32MHz crystal
-	L6470_CONFIG_OSC_INT_16MHZ_OSCOUT_2MHZ = 0x0008,	///< Default; internal 16MHz, 2MHz output
-	L6470_CONFIG_OSC_INT_16MHZ_OSCOUT_4MHZ = 0x0009,	///< Internal 16MHz, 4MHz output
-	L6470_CONFIG_OSC_INT_16MHZ_OSCOUT_8MHZ = 0x000A,	///< Internal 16MHz, 8MHz output
-	L6470_CONFIG_OSC_INT_16MHZ_OSCOUT_16MHZ = 0x000B,	///< Internal 16MHz, 16MHz output
-	L6470_CONFIG_OSC_EXT_8MHZ_OSCOUT_INVERT = 0x000C,	///< External 8MHz crystal, output inverted
-	L6470_CONFIG_OSC_EXT_16MHZ_OSCOUT_INVERT = 0x000D,	///< External 16MHz crystal, output inverted
-	L6470_CONFIG_OSC_EXT_24MHZ_OSCOUT_INVERT = 0x000E,	///< External 24MHz crystal, output inverted
-	L6470_CONFIG_OSC_EXT_32MHZ_OSCOUT_INVERT = 0x000F	///< External 32MHz crystal, output inverted
+	L6470_CONFIG_OSC_INT_16MHZ = 0x0000,				///< Internal 16MHz, OSCIN/OSCOUT unused
+	L6470_CONFIG_OSC_EXT_8MHZ_XTAL_DRIVE = 0x0004,		///< External 8MHz crystal/resonator, oscillator amplifier ACTIVE
+	L6470_CONFIG_OSC_EXT_16MHZ_XTAL_DRIVE = 0x0005,		///< External 16MHz crystal/resonator, oscillator amplifier ACTIVE
+	L6470_CONFIG_OSC_EXT_24MHZ_XTAL_DRIVE = 0x0006,		///< External 24MHz crystal/resonator, oscillator amplifier ACTIVE
+	L6470_CONFIG_OSC_EXT_32MHZ_XTAL_DRIVE = 0x0007,		///< External 32MHz crystal/resonator, oscillator amplifier ACTIVE
+	L6470_CONFIG_OSC_INT_16MHZ_OSCOUT_2MHZ = 0x0008,	///< Default; internal 16MHz, OSCOUT supplies 2MHz
+	L6470_CONFIG_OSC_INT_16MHZ_OSCOUT_4MHZ = 0x0009,	///< Internal 16MHz, OSCOUT supplies 4MHz
+	L6470_CONFIG_OSC_INT_16MHZ_OSCOUT_8MHZ = 0x000A,	///< Internal 16MHz, OSCOUT supplies 8MHz
+	L6470_CONFIG_OSC_INT_16MHZ_OSCOUT_16MHZ = 0x000B,	///< Internal 16MHz, OSCOUT supplies 16MHz
+
+	/* External CLOCK SOURCE: crystal/resonator driver DISABLED, OSCIN is an input. */
+	L6470_CONFIG_OSC_EXT_CLK_8MHZ = 0x000C,				///< Ext clock source 8MHz on OSCIN; xtal driver disabled
+	L6470_CONFIG_OSC_EXT_CLK_16MHZ = 0x000D,			///< Ext clock source 16MHz on OSCIN; xtal driver disabled
+	L6470_CONFIG_OSC_EXT_CLK_24MHZ = 0x000E,			///< Ext clock source 24MHz on OSCIN; xtal driver disabled
+	L6470_CONFIG_OSC_EXT_CLK_32MHZ = 0x000F			///< Ext clock source 32MHz on OSCIN; xtal driver disabled
 };
 
 /**

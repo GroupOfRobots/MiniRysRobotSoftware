@@ -28,8 +28,8 @@ private:
 	rclcpp::Subscription<minirys_msgs::msg::BatteryStatus>::SharedPtr batteryStatusSubscription;
 	rclcpp::Publisher<sensor_msgs::msg::BatteryState>::SharedPtr batteryStatePublisher;
 
-	rclcpp::Subscription<sensor_msgs::msg::Range>::SharedPtr distanceSubscriptions[6];
-	rclcpp::Publisher<sensor_msgs::msg::Range>::SharedPtr distancePublishers[6];
+	//rclcpp::Subscription<sensor_msgs::msg::Range>::SharedPtr distanceSubscriptions[6];
+	//rclcpp::Publisher<sensor_msgs::msg::Range>::SharedPtr distancePublishers[6];
 
 	rclcpp::Subscription<std_msgs::msg::Float32>::SharedPtr mainTempSubscription;
 	rclcpp::Publisher<sensor_msgs::msg::Temperature>::SharedPtr mainTempPublisher;
@@ -44,7 +44,7 @@ private:
 
 	void receiveBatteryStatus(const minirys_msgs::msg::BatteryStatus::SharedPtr msgIn);
 
-	void receiveDistance(const sensor_msgs::msg::Range::SharedPtr msgIn);
+	//void receiveDistance(const sensor_msgs::msg::Range::SharedPtr msgIn);
 
 	void receiveMainTemperature(const std_msgs::msg::Float32::SharedPtr msgIn);
 

@@ -4,6 +4,7 @@
 #include <fstream>
 #include <thread>
 #include <utility>
+#include <cstdint>
 
 using namespace std::chrono_literals;
 

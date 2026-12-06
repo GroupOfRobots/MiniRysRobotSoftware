@@ -32,6 +32,7 @@
 #include <iostream>
 
 #include "motorsclass.h"
+#include <cstdint>
 
 #define BUSY_PIN_NOT_USED	0xFF
 
@@ -238,7 +239,7 @@ void Motors::setSwitchModeConfig(int switchMode, std::optional<u_int8_t> index){
     }
 }
 
-void Motors::setBackEMF(std::optional<u_int8_t> index){
+/*void Motors::setBackEMF(std::optional<u_int8_t> index){
     if(index == std::nullopt){
         for(m_nPosition = 0; m_nPosition < m_nCount; m_nPosition++){
             this->setParam(L6470_PARAM_ST_SLP,0x00);
@@ -254,6 +255,63 @@ void Motors::setBackEMF(std::optional<u_int8_t> index){
         this->setParam(L6470_PARAM_FN_SLP_DEC,0x00);
         this->setParam(L6470_PARAM_ALARM_EN,0x00);
     }
+}*/
+
+void Motors::setBEMFConfig(const BEMFConfig &config, std::optional<u_int8_t> index)
+{
+    if (index == std::nullopt)
+    {
+        for (m_nPosition = 0; m_nPosition < m_nCount; m_nPosition++)
+        {
+            this->setParam(L6470_PARAM_KVAL_HOLD, config.kvalHold);
+            this->setParam(L6470_PARAM_KVAL_RUN, config.kvalRun);
+            this->setParam(L6470_PARAM_KVAL_ACC, config.kvalAcc);
+            this->setParam(L6470_PARAM_KVAL_DEC, config.kvalDec);
+            this->setParam(L6470_PARAM_INT_SPD, config.intSpd);
+            this->setParam(L6470_PARAM_ST_SLP, config.stSlp);
+            this->setParam(L6470_PARAM_FN_SLP_ACC, config.fnSlpAcc);
+            this->setParam(L6470_PARAM_FN_SLP_DEC, config.fnSlpDec);
+        }
+    }
+    else
+    {
+        m_nPosition = index.value();
+        this->setParam(L6470_PARAM_KVAL_HOLD, config.kvalHold);
+        this->setParam(L6470_PARAM_KVAL_RUN, config.kvalRun);
+        this->setParam(L6470_PARAM_KVAL_ACC, config.kvalAcc);
+        this->setParam(L6470_PARAM_KVAL_DEC, config.kvalDec);
+        this->setParam(L6470_PARAM_INT_SPD, config.intSpd);
+        this->setParam(L6470_PARAM_ST_SLP, config.stSlp);
+        this->setParam(L6470_PARAM_FN_SLP_ACC, config.fnSlpAcc);
+        this->setParam(L6470_PARAM_FN_SLP_DEC, config.fnSlpDec);
+    }
+}
+
+void Motors::setStallCurrentThreshold(uint8_t value, std::optional<u_int8_t> index){
+    if(index == std::nullopt){
+        for(m_nPosition = 0; m_nPosition < m_nCount; m_nPosition++){
+            this->setParam(L6470_PARAM_STALL_TH, value);
+        }
+    }
+    else{
+        m_nPosition = index.value();
+        this->setParam(L6470_PARAM_STALL_TH, value);
+    }
+}
+
+std::vector<uint8_t> Motors::getStallCurrentThreshold(std::optional<u_int8_t> index) {
+    std::vector<uint8_t> thresholds;
+    if (index == std::nullopt) {
+        for (m_nPosition = 0; m_nPosition < m_nCount; m_nPosition++) {
+            uint8_t temp = (uint8_t)(this->getParam(L6470_PARAM_STALL_TH) & 0x7F);
+            thresholds.emplace_back(temp);
+        }
+    } else {
+        m_nPosition = index.value();
+        uint8_t temp = (uint8_t)(this->getParam(L6470_PARAM_STALL_TH) & 0x7F);
+        thresholds.emplace_back(temp);
+    }
+    return thresholds;
 }
 
 void Motors::setAccCurrentKVAL(uint8_t kValInput, std::optional<u_int8_t> index){

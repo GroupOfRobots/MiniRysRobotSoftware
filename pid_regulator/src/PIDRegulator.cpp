@@ -42,10 +42,22 @@ float PIDRegulator::pid_aw(float y, float y_zad, float Tv, float max)
   return u;
 }
 
-float PIDRegulator::calcUdUp(float e) const
+float PIDRegulator::calcUdUp(float e)
 {
   float up = this->K * e;
-  float ud = this->K * this->Td * (e - this->e_past) / this->T;
+
+  // First-order filter: D(s) = K*Td*s/(1 + s*Tf), Tf = Td/N.
+  // Backward-Euler discretisation (s -> (1 - z^-1)/T):
+  //   ud[k] = Tf/(T+Tf) * ud[k-1] + K*Td/(T+Tf) * (e[k] - e[k-1])
+
+  float ud;
+  const float Tf = (this->N > 0.0f) ? (this->Td / this->N) : 0.0f;
+  if (Tf > 0.0f) {
+    ud = (Tf * this->ud_past + this->K * this->Td * (e - this->e_past)) / (this->T + Tf);
+  } else {
+    ud = this->K * this->Td * (e - this->e_past) / this->T;
+  }
+  this->ud_past = ud;
   return up + ud;
 }
 
@@ -53,6 +65,7 @@ void PIDRegulator::clear()
 {
   this->e_past = 0.0f;
   this->u_past = 0.0f;
+  this->ud_past = 0.0f;
 }
 
 float PIDRegulator::getK() const
@@ -83,6 +96,16 @@ void PIDRegulator::setTi(float newTi)
 void PIDRegulator::setTd(float newTd)
 {
   this->Td = newTd;
+}
+
+void PIDRegulator::setN(float newN)
+{
+  this->N = newN;
+}
+
+float PIDRegulator::getN() const
+{
+  return this->N;
 }
 
 }  // namespace pid_regulator

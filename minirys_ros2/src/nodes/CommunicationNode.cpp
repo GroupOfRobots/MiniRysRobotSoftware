@@ -13,8 +13,8 @@ CommunicationNode::CommunicationNode(rclcpp::NodeOptions options):
 	Node("communication_cs", options) {
 	RCLCPP_INFO(this->get_logger(), "Initializing data relays");
 
-	declare_parameter<bool>("publish_namespaces", false);
-	const bool publish_namespaces = get_parameter("publish_namespaces").as_bool();
+	//#declare_parameter<bool>("publish_namespaces", false);
+	//const bool publish_namespaces = get_parameter("publish_namespaces").as_bool();
 
 	// Battery
 	this->batteryStatusSubscription = this->create_subscription<minirys_msgs::msg::BatteryStatus>(
@@ -25,7 +25,7 @@ CommunicationNode::CommunicationNode(rclcpp::NodeOptions options):
 	this->batteryStatePublisher = this->create_publisher<sensor_msgs::msg::BatteryState>("battery", 10);
 
 	// Distances
-	for (int i = 0; i < 6; i++) {
+	/*for (int i = 0; i < 6; i++) {
 		std::string inTopicName = "internal/distance_" + std::to_string(i);
 		std::string outTopicName = "distance_" + std::to_string(i);
 		this->distanceSubscriptions[i] = this->create_subscription<sensor_msgs::msg::Range>(
@@ -34,7 +34,7 @@ CommunicationNode::CommunicationNode(rclcpp::NodeOptions options):
 			std::bind(&CommunicationNode::receiveDistance, this, _1)
 		);
 		this->distancePublishers[i] = this->create_publisher<sensor_msgs::msg::Range>(outTopicName, 10);
-	}
+	}*/
 
 	// Temperatures
 	this->mainTempSubscription = this->create_subscription<std_msgs::msg::Float32>(
@@ -60,10 +60,11 @@ CommunicationNode::CommunicationNode(rclcpp::NodeOptions options):
 
 	this->robotsNamespacesPublisher = this->create_publisher<minirys_msgs::msg::RobotsNamespaces>("robots_namespaces", 10);
 
-	if (publish_namespaces) {
+	/*if (publish_namespaces) {
 		timer_ = this->create_wall_timer(1s, std::bind(&CommunicationNode::publishNamespaces, this));
-	}
+	}*/
 
+	timer_ = this->create_wall_timer(1s, std::bind(&CommunicationNode::publishNamespaces, this));
 
 	RCLCPP_INFO(this->get_logger(), "Data relays initialized");
 
@@ -105,11 +106,11 @@ void CommunicationNode::receiveBatteryStatus(const minirys_msgs::msg::BatterySta
 	this->batteryStatePublisher->publish(msgOut);
 }
 
-void CommunicationNode::receiveDistance(const sensor_msgs::msg::Range::SharedPtr msgIn) {
+/*void CommunicationNode::receiveDistance(const sensor_msgs::msg::Range::SharedPtr msgIn) {
 	std::string indexStr = msgIn->header.frame_id.substr(9, 1);
 	int index = std::stoi(indexStr);
 	this->distancePublishers[index]->publish(*msgIn);
-}
+}*/
 
 void CommunicationNode::receiveMainTemperature(const std_msgs::msg::Float32::SharedPtr msgIn) {
 	sensor_msgs::msg::Temperature msgOut;
@@ -136,35 +137,20 @@ void CommunicationNode::receiveIMU(const sensor_msgs::msg::Imu::SharedPtr msgIn)
 }
 
 std::vector<std::string> CommunicationNode::getNamespacesWithNode() {
-    namespace bp = boost::process;
-    std::string output;
-    
-    bp::ipstream pipe_stream;
-    bp::child c(bp::search_path("ros2"), "node", "list", bp::std_out > pipe_stream);
-    
-    std::string line;
-    while (pipe_stream && std::getline(pipe_stream, line) && !line.empty()) {
-        output += line + '\n';
-    }
-    
-    c.wait();  // Wait for the process to exit
-
+    auto nodes_names = this->get_node_names();
     std::set<std::string> namespaces;
-    std::istringstream ss(output);
-    
-    while (std::getline(ss, line)) {
-        std::size_t pos = line.find('/' + this->nodeName_);
+    for (auto &name : nodes_names) {
+        std::size_t pos = name.find('/' + this->nodeName_);
         if (pos != std::string::npos) {
-            std::string namespace_ = line.substr(0, pos);
+            std::string namespace_ = name.substr(0, pos);
             if (!namespace_.empty() && namespace_[0] == '/') {
-                namespace_.erase(0, 1);  // Remove leading '/'
+                namespace_.erase(0, 1);
             }
-			if (namespace_ != this->nodeNamespace_){
-            	namespaces.insert(namespace_);
-			}
+            if (namespace_ != this->nodeNamespace_) {
+                namespaces.insert(namespace_);
+            }
         }
     }
-    
     return std::vector<std::string>(namespaces.begin(), namespaces.end());
 }
 

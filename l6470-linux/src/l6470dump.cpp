@@ -27,6 +27,7 @@
 #include <stdint.h>
 
 #include "l6470.h"
+#include <cstdint>
 
 #define L6470_OCD_TH_STEP_MA	375
 #define L6470_OCD_TH_MIN_MA		375

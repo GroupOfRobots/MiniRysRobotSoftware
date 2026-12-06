@@ -28,6 +28,7 @@
 
 #include <stdbool.h>
 #include <stdint.h>
+#include <cstdint>
 
 /**
  * Direction options: functions that accept dir as an argument can be

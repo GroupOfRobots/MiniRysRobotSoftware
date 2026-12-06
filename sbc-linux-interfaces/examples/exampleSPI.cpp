@@ -1,6 +1,7 @@
 #include "SPIBus.hpp"
 #include <iostream>
 #include <vector>
+#include <cstdint>
 
 int main() {
 	auto spi = SPIBus::makeShared("/dev/spidev0.0", SPIBus::SPIBUS_MODE_0, 5000000);

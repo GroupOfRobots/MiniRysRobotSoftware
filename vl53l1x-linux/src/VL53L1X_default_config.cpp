@@ -1,4 +1,5 @@
 #include "VL53L1X.hpp"
+#include <cstdint>
 
 const uint8_t VL53L1X::DEFAULT_CONFIGURATION[91] = {
 	0x00, // 0x2d : set bit 2 and 5 to 1 for fast plus mode (1MHz I2C), else don't touch

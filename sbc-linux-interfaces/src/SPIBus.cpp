@@ -8,6 +8,8 @@
 #include <unistd.h>
 // ioctl()
 #include <sys/ioctl.h>
+#include <stdexcept>
+#include <cstdint>
 
 SPIBus::SPIBus(
 	const std::string& devicePath,

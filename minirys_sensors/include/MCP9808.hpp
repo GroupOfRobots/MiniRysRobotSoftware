@@ -4,6 +4,7 @@
 
 #include <chrono>
 #include <memory>
+#include <cstdint>
 
 /**
  * MCP9808 temperature sensor interface class.

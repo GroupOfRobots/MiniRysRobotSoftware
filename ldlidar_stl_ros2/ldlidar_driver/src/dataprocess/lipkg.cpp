@@ -20,6 +20,8 @@
  */
 
 #include "lipkg.h"
+#include <cstdint>
+#include <algorithm>
 
 namespace ldlidar {
 

@@ -30,6 +30,7 @@
 
 #include "l6470.h"
 #include "l6470constants.h"
+#include <cstdint>
 #define NDEBUG
 
 void L6470::setParam(TL6470ParamRegisters param, unsigned long value) {

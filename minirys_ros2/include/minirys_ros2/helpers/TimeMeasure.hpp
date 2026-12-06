@@ -2,6 +2,7 @@
 
 #include <string>
 #include <vector>
+#include <cstdint>
 
 /**
  * This class saves the histogram of a time measurements and the N highest measurements

@@ -3,6 +3,7 @@
 #include <chrono>
 #include <fstream>
 #include <functional>
+#include <stdexcept>
 
 using namespace std::chrono_literals;
 

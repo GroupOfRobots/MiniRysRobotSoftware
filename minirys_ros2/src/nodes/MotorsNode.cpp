@@ -2,6 +2,7 @@
 
 #include <chrono>
 #include <functional>
+#include <algorithm>
 
 using namespace std::chrono_literals;
 using std::placeholders::_1;
@@ -15,6 +16,17 @@ MotorsNode::MotorsNode(rclcpp::NodeOptions options):
 	this->declare_parameter("maxSpeed", rclcpp::ParameterValue(2.0 * M_PI));
 	this->declare_parameter("acceleration", rclcpp::ParameterValue(2.0 * M_PI));
     this->declare_parameter("wheelRadius", rclcpp::ParameterValue(0.0));
+	// KVALs as parameters -- the supply current limit requires
+	// tuning the current draw without rebuilding the package.
+	this->declare_parameter("kvalHoldIdle", rclcpp::ParameterValue(0x09));
+	this->declare_parameter("kvalHoldBalancing", rclcpp::ParameterValue(0x36));
+	this->declare_parameter("kvalRun", rclcpp::ParameterValue(0x36));
+
+	// BEMF compensation registers exposed as parameters
+	this->declare_parameter("bemfIntSpeed", rclcpp::ParameterValue(0x165A));
+	this->declare_parameter("bemfStSlp", rclcpp::ParameterValue(0x14));
+	this->declare_parameter("bemfFnSlpAcc", rclcpp::ParameterValue(0x66));
+	this->declare_parameter("bemfFnSlpDec", rclcpp::ParameterValue(0x66));
 
 	auto period = std::chrono::duration<double>(1.0 / this->get_parameter("updateFrequency").as_double());
 	RCLCPP_INFO_STREAM(this->get_logger(), "Got param: update period (s) " << period.count());
@@ -41,14 +53,12 @@ MotorsNode::MotorsNode(rclcpp::NodeOptions options):
 	std::this_thread::sleep_for(10ms);
 
 	RCLCPP_INFO_STREAM(this->get_logger(), "L6470: configuring");
-	// Set 62.5kHz PWM frequency
-    this->motors->setOscillatorMode(L6470_CONFIG_OSC_EXT_16MHZ_XTAL_DRIVE, LEFT_MOTOR); //OSCIN pin of right stepper motor driver is physically connected to OSCOUT of left motor driver
-    this->motors->setOscillatorMode(L6470_CONFIG_OSC_INT_16MHZ_OSCOUT_16MHZ, RIGHT_MOTOR); // in order to synchronize clocks
-	this->motors->setPWMFrequency(L6470_CONFIG_PWM_INT_DIV_1, L6470_CONFIG_PWM_DEC_MUL_2);
+	// Set OSCIN pin of right stepper motor driver to be driven by the OSCOUT of left motor driver, in order to synchronize clocks
+    this->motors->setOscillatorMode(L6470_CONFIG_OSC_EXT_CLK_16MHZ, LEFT_MOTOR);
+    this->motors->setOscillatorMode(L6470_CONFIG_OSC_INT_16MHZ_OSCOUT_16MHZ, RIGHT_MOTOR);
+	this->motors->setPWMFrequency(L6470_CONFIG_PWM_INT_DIV_2, L6470_CONFIG_PWM_DEC_MUL_2);
 	// Other CONFIG register values
 	this->motors->setPowSlewRate(L6470_CONFIG_POW_SR_260V_us);
-	this->motors->setOverCurrentShutdown(L6470_CONFIG_OC_SD_DISABLE);
-	this->motors->setVoltageCompensation(TL6470_CONFIG_VS_COMP_DISABLE);
 	this->motors->setSwitchModeConfig(TL6470_CONFIG_SW_MODE_USER);
 	// Setup stepping, speeds etc
 	this->motors->configStepSelMode(L6470_STEP_SEL_1_64);
@@ -64,19 +74,95 @@ MotorsNode::MotorsNode(rclcpp::NodeOptions options):
     RCLCPP_INFO_STREAM(this->get_logger(), "Got param: Deceleration " << accelerationSPS);
 	// Current/voltage settings
 	this->motors->setOverCurrentThreshold(L6470_OCD_TH_3000mA);
-    //this->motors->setStallThreshold(0x40);
-	this->motors->setAccCurrentKVAL(0x70);  //80
-	this->motors->setDecCurrentKVAL(0x70);  //80
-	this->motors->setRunCurrentKVAL(0x70);  //B4 70
-	this->motors->setHoldCurrentKVAL(0x16);  //40
-	// Disable BEMF compensation and the FLAG (alarm) pin
-	this->motors->setBackEMF();
+	this->motors->setVoltageCompensation(TL6470_CONFIG_VS_COMP_ENABLE);
+	Motors::BEMFConfig bemfConfig;
+	this->kvalHoldIdle = static_cast<uint8_t>(this->get_parameter("kvalHoldIdle").as_int());
+	this->kvalHoldBalancing = static_cast<uint8_t>(this->get_parameter("kvalHoldBalancing").as_int());
+	const uint8_t kvalRunParam = static_cast<uint8_t>(this->get_parameter("kvalRun").as_int());
+	this->kvalHoldRaised = false;
+	RCLCPP_INFO_STREAM(
+		this->get_logger(),
+		"KVAL: hold idle 0x" << std::hex << static_cast<int>(this->kvalHoldIdle)
+			<< "  hold balancing 0x" << static_cast<int>(this->kvalHoldBalancing)
+			<< "  run 0x" << static_cast<int>(kvalRunParam) << std::dec
+	);
+	bemfConfig.kvalHold = this->kvalHoldIdle;   // raised to kvalHoldBalancing by receiveBalanceMode()
+	bemfConfig.kvalRun = kvalRunParam;   // kvalRun from params.yaml
+	bemfConfig.kvalAcc = kvalRunParam;
+	bemfConfig.kvalDec = kvalRunParam;
+	// Now parameter-driven (see declare_parameter above). Defaults = the old
+	// hardcoded 0x165A / 0x14 / 0x66 / 0x66, so an unmodified params.yaml behaves
+	// exactly as before.
+	const uint16_t bemfIntSpeed = static_cast<uint16_t>(this->get_parameter("bemfIntSpeed").as_int());
+	const uint8_t bemfStSlp = static_cast<uint8_t>(this->get_parameter("bemfStSlp").as_int());
+	const uint8_t bemfFnSlpAcc = static_cast<uint8_t>(this->get_parameter("bemfFnSlpAcc").as_int());
+	const uint8_t bemfFnSlpDec = static_cast<uint8_t>(this->get_parameter("bemfFnSlpDec").as_int());
+	bemfConfig.intSpd = bemfIntSpeed;
+	bemfConfig.stSlp = bemfStSlp;
+	bemfConfig.fnSlpAcc = bemfFnSlpAcc;
+	bemfConfig.fnSlpDec = bemfFnSlpDec;
+	RCLCPP_INFO_STREAM(
+		this->get_logger(),
+		"BEMF: INT_SPEED 0x" << std::hex << static_cast<int>(bemfIntSpeed)
+			<< "  ST_SLP 0x" << static_cast<int>(bemfStSlp)
+			<< "  FN_SLP_ACC 0x" << static_cast<int>(bemfFnSlpAcc)
+			<< "  FN_SLP_DEC 0x" << static_cast<int>(bemfFnSlpDec) << std::dec
+	);
+
+	this->motors->setBEMFConfig(bemfConfig);
+
+	this->motors->setStallCurrentThreshold(0x4F);   // 2.50 A - clears the 1.9 A sweep point
+
+	// Debug: read the parameters back to check they were set correctly
+	/*auto dbgAlarm = this->motors->getParam(L6470_PARAM_ALARM_EN);
+	auto dbgOcdTh = this->motors->getParam(L6470_PARAM_OCD_TH);
+	auto dbgStallTh = this->motors->getParam(L6470_PARAM_STALL_TH);
+	auto dbgIntSpd = this->motors->getParam(L6470_PARAM_INT_SPD);
+	auto dbgStSlp = this->motors->getParam(L6470_PARAM_ST_SLP);
+	auto dbgFnAcc = this->motors->getParam(L6470_PARAM_FN_SLP_ACC);
+	auto dbgFnDec = this->motors->getParam(L6470_PARAM_FN_SLP_DEC);
+	auto dbgKvalRun = this->motors->getParam(L6470_PARAM_KVAL_RUN);
+	auto dbgKvalHld = this->motors->getParam(L6470_PARAM_KVAL_HOLD);
+	auto dbgConfig = this->motors->getParam(L6470_PARAM_CONFIG);
+
+	RCLCPP_INFO_STREAM(this->get_logger(), "ALARM_EN:   0x" << std::hex << dbgAlarm);
+	RCLCPP_INFO_STREAM(this->get_logger(), "OCD_TH:     0x" << std::hex << dbgOcdTh);
+	RCLCPP_INFO_STREAM(this->get_logger(), "STALL_TH:   0x" << std::hex << dbgStallTh);
+	RCLCPP_INFO_STREAM(this->get_logger(), "INT_SPEED:  0x" << std::hex << dbgIntSpd);
+	RCLCPP_INFO_STREAM(this->get_logger(), "ST_SLP:     0x" << std::hex << dbgStSlp);
+	RCLCPP_INFO_STREAM(this->get_logger(), "FN_SLP_ACC: 0x" << std::hex << dbgFnAcc);
+	RCLCPP_INFO_STREAM(this->get_logger(), "FN_SLP_DEC: 0x" << std::hex << dbgFnDec);
+	RCLCPP_INFO_STREAM(this->get_logger(), "KVAL_RUN:   0x" << std::hex << dbgKvalRun);
+	RCLCPP_INFO_STREAM(this->get_logger(), "KVAL_HOLD:  0x" << std::hex << dbgKvalHld);
+	RCLCPP_INFO_STREAM(this->get_logger(), "CONFIG:     0x" << std::hex << dbgConfig);*/
+
+	auto stallThreshold = this->motors->getStallCurrentThreshold(0);
+	RCLCPP_INFO_STREAM(this->get_logger(), "STALL_TH: 0x" << std::hex << (int)stallThreshold[0]);
+
+	// Motor 0 = LEFT = last IC in the daisy chain.
+	for (uint8_t i = 0; i < 2; ++i) {
+		this->motors->getStallCurrentThreshold(i);
+		auto kh = this->motors->getParam(L6470_PARAM_KVAL_HOLD);
+		auto kr = this->motors->getParam(L6470_PARAM_KVAL_RUN);
+		auto cfg = this->motors->getParam(L6470_PARAM_CONFIG);
+		RCLCPP_INFO_STREAM(this->get_logger(), "motor " << (int)i
+			<< "  KVAL_HOLD: 0x" << std::hex << kh << "  KVAL_RUN: 0x" << kr << std::dec
+			<< "  CONFIG: 0x" << std::hex << cfg << std::dec
+			<< "  EN_VSCOMP: " << ((cfg & 0x0020) ? "ON" : "off"));
+	}
+
 	RCLCPP_INFO_STREAM(this->get_logger(), "L6470: setup done");
 
 	this->motorCommandSubscription = this->create_subscription<minirys_msgs::msg::MotorCommand>(
 		"internal/motor_command",
 		10,
 		std::bind(&MotorsNode::receiveMotorCommand, this, _1)
+	);
+
+	this->balanceModeSubscription = this->create_subscription<std_msgs::msg::Bool>(
+		"balance_mode",
+		10,
+		std::bind(&MotorsNode::receiveBalanceMode, this, _1)
 	);
 
 	this->motorPositionLPublisher = this->create_publisher<std_msgs::msg::Float64>("internal/motor_position_l", 10);
@@ -176,6 +262,20 @@ void MotorsNode::update() {
 	this->motorSpeedRPublisher->publish(speedMessageR);
 	this->motorStatusLPublisher->publish(statusMessageL);
 	this->motorStatusRPublisher->publish(statusMessageR);
+}
+
+void MotorsNode::receiveBalanceMode(const std_msgs::msg::Bool::SharedPtr message) {
+	if (message->data == this->kvalHoldRaised) {
+		return;
+	}
+	this->kvalHoldRaised = message->data;
+	const uint8_t kval = this->kvalHoldRaised ? this->kvalHoldBalancing : this->kvalHoldIdle;
+	this->motors->setHoldCurrentKVAL(kval);
+	RCLCPP_INFO_STREAM(
+		this->get_logger(),
+		"KVAL_HOLD -> 0x" << std::hex << static_cast<int>(kval) << std::dec
+			<< (this->kvalHoldRaised ? "  (balancing)" : "  (idle)")
+	);
 }
 
 void MotorsNode::receiveMotorCommand(const minirys_msgs::msg::MotorCommand::SharedPtr message) {

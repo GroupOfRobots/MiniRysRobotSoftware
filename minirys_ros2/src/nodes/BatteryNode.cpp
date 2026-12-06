@@ -56,8 +56,8 @@ BatteryNode::BatteryNode(I2CBus::SharedPtr i2cBus, rclcpp::NodeOptions options):
 
 void BatteryNode::update() {
 	double cell1 = this->adc.readChannel(0) * this->cellMultiplier1;
-	double cell2 = this->adc.readChannel(0) * this->cellMultiplier2 - cell1;
-	double cell3 = this->adc.readChannel(0) * this->cellMultiplier3 - cell1 - cell2;
+	double cell2 = this->adc.readChannel(1) * this->cellMultiplier2 - cell1;
+	double cell3 = this->adc.readChannel(2) * this->cellMultiplier3 - cell1 - cell2;
 
 	this->voltageAcc[0] = this->voltageAcc[0] * (1.0f - this->movingAverageWeight) + cell1 * this->movingAverageWeight;
 	this->voltageAcc[1] = this->voltageAcc[1] * (1.0f - this->movingAverageWeight) + cell2 * this->movingAverageWeight;
@@ -66,20 +66,29 @@ void BatteryNode::update() {
 	double uvWarning = this->undervoltageThresholdWarning;
 	double uvError = this->undervoltageThresholdError;
 
-	this->undervoltageWarning = this->undervoltageWarning || std::any_of(
-		std::begin(this->voltageAcc),
-		std::end(this->voltageAcc),
-		[uvWarning](double v) {
-			return v < uvWarning;
-		}
-	);
-	this->undervoltageError = this->undervoltageError || std::any_of(
-		std::begin(this->voltageAcc),
-		std::end(this->voltageAcc),
-		[uvError](double v) {
-			return v < uvError;
-		}
-	);
+	const double HIST = 0.05;   // V
+	auto anyBelow = [this](double threshold) {
+		return std::any_of(
+			std::begin(this->voltageAcc),
+			std::end(this->voltageAcc),
+			[threshold](double v) { return v < threshold; });
+	};
+	auto allAbove = [this](double threshold) {
+		return std::all_of(
+			std::begin(this->voltageAcc),
+			std::end(this->voltageAcc),
+			[threshold](double v) { return v > threshold; });
+	};
+	if (!this->undervoltageWarning) {
+		this->undervoltageWarning = anyBelow(uvWarning);
+	} else if (allAbove(uvWarning + HIST)) {
+		this->undervoltageWarning = false;
+	}
+	if (!this->undervoltageError) {
+		this->undervoltageError = anyBelow(uvError);
+	} else if (allAbove(uvError + HIST)) {
+		this->undervoltageError = false;
+	}
 	auto message = minirys_msgs::msg::BatteryStatus();
 	message.header.frame_id = "battery";
 	message.header.stamp = this->get_clock()->now();
